@@ -2,7 +2,7 @@ name: paribarik_bachat_kosh
 description: Paribarik Bachat Kosh
 publish_to: 'none'
 
-version: 1.0.14+18
+version: 1.0.15+19
 
 environment:
   sdk: ^3.0.0
