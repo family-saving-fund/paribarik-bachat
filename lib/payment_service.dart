@@ -9,9 +9,9 @@ import 'discipline_points_service.dart';
 
 class PaymentService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
-    
+
   final FinancialLedgerService _ledgerService = FinancialLedgerService();
-    
+
   final AdminAuditService _auditService = AdminAuditService();
 
   CollectionReference<Map<String, dynamic>> get _payments =>
@@ -64,7 +64,8 @@ class PaymentService {
     }
     if (paymentType == 'donation' &&
         DisciplinePointsService.donationMonthKey(bsDate) == null) {
-      throw ArgumentError('दानको BS मिति सही ढाँचामा लेख्नुहोस्। उदाहरण: 2083 साल कार्तिक 15 गते');
+      throw ArgumentError(
+          'दानको BS मिति सही ढाँचामा लेख्नुहोस्। उदाहरण: 2083 साल कार्तिक 15 गते');
     }
 
     if (paymentType != 'donation' && monthKeys.isEmpty) {
@@ -97,7 +98,6 @@ class PaymentService {
     final lockRef = _paymentLocks.doc(memberUid);
 
     await _db.runTransaction((transaction) async {
-        
       // Transaction भित्र lock जाँच्दा एकै समयमा आएका
       // अनुरोधहरू एउटै सदस्यका लागि सुरक्षित हुन्छन्।
       final lockSnapshot = await transaction.get(lockRef);
@@ -219,15 +219,14 @@ class PaymentService {
 
     await _db.runTransaction((transaction) async {
       final paymentSnapshot = await transaction.get(paymentRef);
-        
-      final lockSnapshot = await transaction.get(lockRef);
-        
-        final adminSnapshot = await transaction.get(
-  _db.collection('member').doc(adminUid),
-);
 
-final adminName =
-    adminSnapshot.data()?['name']?.toString() ?? adminUid;
+      final lockSnapshot = await transaction.get(lockRef);
+
+      final adminSnapshot = await transaction.get(
+        _db.collection('member').doc(adminUid),
+      );
+
+      final adminName = adminSnapshot.data()?['name']?.toString() ?? adminUid;
 
       if (!paymentSnapshot.exists) {
         throw StateError('भुक्तानी रेकर्ड भेटिएन।');
@@ -242,28 +241,28 @@ final adminName =
       if (payment['status'] != 'pending') {
         throw StateError('यो भुक्तानी पहिले नै समीक्षा गरिएको छ।');
       }
-        
-   await _auditService.recordInTransaction(
-  transaction: transaction,
-  eventId: 'payment_rejected_$paymentId',
-  adminUid: adminUid,
-  adminName: adminName,
-  action: 'payment_rejected',
-  targetCollection: 'payments',
-  targetDocumentId: paymentId,
-  description: 'Admin ले भुक्तानी अस्वीकृत गर्नुभयो।',
-  memberUid: memberUid,
-  memberName: payment['memberName']?.toString() ?? '',
-  amount: (payment['amount'] as num?)?.toInt() ?? 0,
-  reason: reason.trim(),
-  oldValues: {
-    'status': 'pending',
-  },
-  newValues: {
-    'status': 'rejected',
-    'adminNote': reason.trim(),
-  },
-);
+
+      await _auditService.recordInTransaction(
+        transaction: transaction,
+        eventId: 'payment_rejected_$paymentId',
+        adminUid: adminUid,
+        adminName: adminName,
+        action: 'payment_rejected',
+        targetCollection: 'payments',
+        targetDocumentId: paymentId,
+        description: 'Admin ले भुक्तानी अस्वीकृत गर्नुभयो।',
+        memberUid: memberUid,
+        memberName: payment['memberName']?.toString() ?? '',
+        amount: (payment['amount'] as num?)?.toInt() ?? 0,
+        reason: reason.trim(),
+        oldValues: {
+          'status': 'pending',
+        },
+        newValues: {
+          'status': 'rejected',
+          'adminNote': reason.trim(),
+        },
+      );
 
       transaction.update(paymentRef, {
         'status': 'rejected',
@@ -374,13 +373,12 @@ final adminName =
       // २. Lock पढ्ने। सबै लेखाइ अघि आवश्यक read पूरा गर्ने।
       final lockRef = _paymentLocks.doc(memberUid);
       final lockSnapshot = await transaction.get(lockRef);
-        
-       final adminSnapshot = await transaction.get(
+
+      final adminSnapshot = await transaction.get(
         _db.collection('member').doc(adminUid),
       );
 
-      final adminName =
-          adminSnapshot.data()?['name']?.toString() ?? adminUid;
+      final adminName = adminSnapshot.data()?['name']?.toString() ?? adminUid;
       // सबै बीमा आम्दानी/खर्च एउटै aggregate document मा serialize हुन्छन्।
       final insuranceFundStateSnapshot =
           await transaction.get(insuranceFundLedger.stateRef);
@@ -392,7 +390,8 @@ final adminName =
         final donationMonthKey =
             DisciplinePointsService.donationMonthKey(donationBsDate);
         if (donationMonthKey == null) {
-          throw StateError('दानको BS मिति सही ढाँचामा छैन। उदाहरण: 2083 साल कार्तिक 15 गते');
+          throw StateError(
+              'दानको BS मिति सही ढाँचामा छैन। उदाहरण: 2083 साल कार्तिक 15 गते');
         }
 
         final donationMemberRef = _db.collection('member').doc(memberUid);
@@ -403,7 +402,8 @@ final adminName =
         final donationSummaryRef = _db
             .collection('discipline_donation_months')
             .doc('${memberUid}_$donationMonthKey');
-        final donationSummarySnapshot = await transaction.get(donationSummaryRef);
+        final donationSummarySnapshot =
+            await transaction.get(donationSummaryRef);
         final donationPointHistoryRef =
             _db.collection('discipline_point_history').doc(paymentId);
         final donationPointHistorySnapshot =
@@ -413,9 +413,13 @@ final adminName =
         }
 
         final previousDonationTotal =
-            (donationSummarySnapshot.data()?['donationTotal'] as num?)?.toInt() ?? 0;
+            (donationSummarySnapshot.data()?['donationTotal'] as num?)
+                    ?.toInt() ??
+                0;
         final previousAwardedPoints =
-            (donationSummarySnapshot.data()?['pointsAwarded'] as num?)?.toInt() ?? 0;
+            (donationSummarySnapshot.data()?['pointsAwarded'] as num?)
+                    ?.toInt() ??
+                0;
         final newDonationTotal = previousDonationTotal + approvedAmount;
         final targetDonationPoints =
             DisciplinePointsService.donationTargetPoints(newDonationTotal);
@@ -428,64 +432,68 @@ final adminName =
           throw StateError('दानको अनुशासन अंकको पुरानो हिसाब मिलेन।');
         }
         final oldDonationPoints =
-            (donationMemberSnapshot.data()?['disciplinePoints'] as num?)?.toInt() ?? 0;
+            (donationMemberSnapshot.data()?['disciplinePoints'] as num?)
+                    ?.toInt() ??
+                0;
         final newDonationPoints = oldDonationPoints + donationPointsDelta;
 
         final insuranceDonation = approvedAmount ~/ 2;
         final institutionDonation = approvedAmount - insuranceDonation;
-final donationLedgerEvents = [
-  {
-    'eventId': 'payment_approved_$paymentId',
-    'memberUid': memberUid,
-    'memberName': payment['memberName']?.toString() ?? '',
-    'transactionType': 'donation',
-    'amount': approvedAmount,
-    'bsDate': payment['bsDate']?.toString() ?? '',
-    'description': payment['note']?.toString().trim().isNotEmpty == true
-        ? payment['note'].toString()
-        : 'चन्दा / दान',
-    'sourceCollection': 'payments',
-    'sourceDocumentId': paymentId,
-    'recordedByUid': adminUid,
-    'recordedByName': adminName,
-    'status': 'approved',
-    'metadata': {
-      'insuranceAmount': insuranceDonation,
-      'institutionSavingsAmount': institutionDonation,
-      'donationMonthKey': donationMonthKey,
-      'disciplinePointsDelta': donationPointsDelta,
-      'disciplinePointsTarget': targetDonationPoints,
-    },
-  },
-];
+        final donationLedgerEvents = [
+          {
+            'eventId': 'payment_approved_$paymentId',
+            'memberUid': memberUid,
+            'memberName': payment['memberName']?.toString() ?? '',
+            'transactionType': 'donation',
+            'amount': approvedAmount,
+            'bsDate': payment['bsDate']?.toString() ?? '',
+            'description': payment['note']?.toString().trim().isNotEmpty == true
+                ? payment['note'].toString()
+                : 'चन्दा / दान',
+            'sourceCollection': 'payments',
+            'sourceDocumentId': paymentId,
+            'recordedByUid': adminUid,
+            'recordedByName': adminName,
+            'status': 'approved',
+            'metadata': {
+              'insuranceAmount': insuranceDonation,
+              'institutionSavingsAmount': institutionDonation,
+              'donationMonthKey': donationMonthKey,
+              'disciplinePointsDelta': donationPointsDelta,
+              'disciplinePointsTarget': targetDonationPoints,
+            },
+          },
+        ];
 
-final donationLedgerRefs =
-    await _ledgerService.prepareManyInTransaction(
-  transaction: transaction,
-  events: donationLedgerEvents,
-);
+        final donationLedgerRefs =
+            await _ledgerService.prepareManyInTransaction(
+          transaction: transaction,
+          events: donationLedgerEvents,
+        );
 
-final donationAuditRef =
-    await _auditService.prepareRecordInTransaction(
-  transaction: transaction,
-  eventId: 'payment_approved_$paymentId',
-);
+        final donationAuditRef = await _auditService.prepareRecordInTransaction(
+          transaction: transaction,
+          eventId: 'payment_approved_$paymentId',
+        );
 
-insuranceFundLedger.applyDelta(
-  transaction: transaction,
-  stateSnapshot: insuranceFundStateSnapshot,
-  seedBalance: insuranceFundSeed,
-  delta: insuranceDonation.toDouble(),
-);
+        insuranceFundLedger.applyDelta(
+          transaction: transaction,
+          stateSnapshot: insuranceFundStateSnapshot,
+          seedBalance: insuranceFundSeed,
+          delta: insuranceDonation.toDouble(),
+        );
 
-        transaction.set(donationSummaryRef, {
-          'memberUid': memberUid,
-          'nepaliMonthKey': donationMonthKey,
-          'donationTotal': newDonationTotal,
-          'pointsAwarded': targetDonationPoints,
-          'updatedAt': FieldValue.serverTimestamp(),
-          'lastPaymentId': paymentId,
-        }, SetOptions(merge: true));
+        transaction.set(
+            donationSummaryRef,
+            {
+              'memberUid': memberUid,
+              'nepaliMonthKey': donationMonthKey,
+              'donationTotal': newDonationTotal,
+              'pointsAwarded': targetDonationPoints,
+              'updatedAt': FieldValue.serverTimestamp(),
+              'lastPaymentId': paymentId,
+            },
+            SetOptions(merge: true));
 
         if (donationPointsDelta != 0) {
           transaction.update(donationMemberRef, {
@@ -517,31 +525,30 @@ insuranceFundLedger.applyDelta(
           events: donationLedgerEvents,
         );
 
-_auditService.writePreparedRecordInTransaction(
-  transaction: transaction,
-  auditRef: donationAuditRef,
-  data: {
-    'adminUid': adminUid,
-    'adminName': adminName,
-    'action': 'payment_approved',
-    'targetCollection': 'payments',
-    'targetDocumentId': paymentId,
-    'description': 'Admin ले चन्दा / दान भुक्तानी स्वीकृत गर्नुभयो।',
-    'memberUid': memberUid,
-    'memberName': payment['memberName']?.toString() ?? '',
-    'amount': approvedAmount,
-    'oldValues': {'status': 'pending'},
-    'newValues': {
-      'status': 'approved',
-      'approvedAmount': approvedAmount,
-      'donationMonthKey': donationMonthKey,
-      'monthlyDonationTotal': newDonationTotal,
-      'disciplinePointsDelta': donationPointsDelta,
-      'disciplinePointsTarget': targetDonationPoints,
-    },
-  },
-);
-
+        _auditService.writePreparedRecordInTransaction(
+          transaction: transaction,
+          auditRef: donationAuditRef,
+          data: {
+            'adminUid': adminUid,
+            'adminName': adminName,
+            'action': 'payment_approved',
+            'targetCollection': 'payments',
+            'targetDocumentId': paymentId,
+            'description': 'Admin ले चन्दा / दान भुक्तानी स्वीकृत गर्नुभयो।',
+            'memberUid': memberUid,
+            'memberName': payment['memberName']?.toString() ?? '',
+            'amount': approvedAmount,
+            'oldValues': {'status': 'pending'},
+            'newValues': {
+              'status': 'approved',
+              'approvedAmount': approvedAmount,
+              'donationMonthKey': donationMonthKey,
+              'monthlyDonationTotal': newDonationTotal,
+              'disciplinePointsDelta': donationPointsDelta,
+              'disciplinePointsTarget': targetDonationPoints,
+            },
+          },
+        );
 
         transaction.update(paymentRef, {
           'submittedAmount': originalAmount,
@@ -550,7 +557,8 @@ _auditService.writePreparedRecordInTransaction(
           'donationInstitutionAmount': institutionDonation,
           'donationMonthKey': donationMonthKey,
           'disciplinePointsDelta': donationPointsDelta,
-          'disciplinePointsReason': 'नेपाली महिनाको कुल दान रु. $newDonationTotal को १०% अंक समायोजन',
+          'disciplinePointsReason':
+              'नेपाली महिनाको कुल दान रु. $newDonationTotal को १०% अंक समायोजन',
           'status': 'approved',
           'reviewedAt': FieldValue.serverTimestamp(),
           'reviewedBy': adminUid,
@@ -644,8 +652,8 @@ _auditService.writePreparedRecordInTransaction(
       final pointHistorySnapshot = await transaction.get(pointHistoryRef);
       final partialMonthRef = paymentType == 'partial' && monthKeys.length == 1
           ? _db.collection('discipline_point_months').doc(
-              '${memberUid}_${monthKeys.single}',
-            )
+                '${memberUid}_${monthKeys.single}',
+              )
           : null;
       final partialMonthSnapshot = partialMonthRef == null
           ? null
@@ -775,34 +783,35 @@ _auditService.writePreparedRecordInTransaction(
 
         final totalPenaltyApplied =
             insurancePenaltyApplied + savingsPenaltyApplied;
-        insuranceFundDelta += (insurancePart + insurancePenaltyApplied).toDouble();
-          
-          ledgerEvents.add({
-  'eventId': '${paymentId}_${monthKeys[i]}',
-  'memberUid': memberUid,
-  'memberName': payment['memberName']?.toString() ?? '',
-  'transactionType': 'monthly_payment',
-  'amount': insurancePart +
-      savingsPart +
-      insurancePenaltyApplied +
-      savingsPenaltyApplied,
-  'bsDate': payment['bsDate']?.toString() ?? '',
-  'description': 'महिना ${monthKeys[i]} को बचत तथा जरिमाना भुक्तानी',
-  'sourceCollection': 'payments',
-  'sourceDocumentId': paymentId,
-  'recordedByUid': adminUid,
-  'recordedByName': adminName,
-  'status': 'approved',
-  'metadata': {
-    'monthKey': monthKeys[i],
-    'insuranceSavingsAmount': insurancePart,
-    'personalSavingsAmount': savingsPart,
-    'insurancePenaltyAmount': insurancePenaltyApplied,
-    'savingsPenaltyAmount': savingsPenaltyApplied,
-    'penaltyType': isSpecial ? 'special' : 'normal',
-  },
-});
-          
+        insuranceFundDelta +=
+            (insurancePart + insurancePenaltyApplied).toDouble();
+
+        ledgerEvents.add({
+          'eventId': '${paymentId}_${monthKeys[i]}',
+          'memberUid': memberUid,
+          'memberName': payment['memberName']?.toString() ?? '',
+          'transactionType': 'monthly_payment',
+          'amount': insurancePart +
+              savingsPart +
+              insurancePenaltyApplied +
+              savingsPenaltyApplied,
+          'bsDate': payment['bsDate']?.toString() ?? '',
+          'description': 'महिना ${monthKeys[i]} को बचत तथा जरिमाना भुक्तानी',
+          'sourceCollection': 'payments',
+          'sourceDocumentId': paymentId,
+          'recordedByUid': adminUid,
+          'recordedByName': adminName,
+          'status': 'approved',
+          'metadata': {
+            'monthKey': monthKeys[i],
+            'insuranceSavingsAmount': insurancePart,
+            'personalSavingsAmount': savingsPart,
+            'insurancePenaltyAmount': insurancePenaltyApplied,
+            'savingsPenaltyAmount': savingsPenaltyApplied,
+            'penaltyType': isSpecial ? 'special' : 'normal',
+          },
+        });
+
         // बीमा जरिमाना संस्थाको बीमा कोषमा जम्मा गर्ने।
         if (insurancePenaltyApplied > 0) {
           fundEntries.add({
@@ -900,9 +909,8 @@ _auditService.writePreparedRecordInTransaction(
         );
       }
 
-      final processedMonthKeys = updates
-          .map((update) => update['monthKey'].toString())
-          .toList();
+      final processedMonthKeys =
+          updates.map((update) => update['monthKey'].toString()).toList();
       final fullyPaidMonthKeys = updates
           .where((update) =>
               (update['data'] as Map<String, dynamic>)['status'] == 'paid')
@@ -925,53 +933,52 @@ _auditService.writePreparedRecordInTransaction(
       final newDisciplinePoints = oldDisciplinePoints + pointAward.points;
 
       // सबै मासिक Ledger अभिलेख पहिले सुरक्षित गर्ने।
-    
-final monthlyLedgerRefs =
-    await _ledgerService.prepareManyInTransaction(
-  transaction: transaction,
-  events: ledgerEvents,
-);
 
-final monthlyAuditRef =
-    await _auditService.prepareRecordInTransaction(
-  transaction: transaction,
-  eventId: 'payment_approved_$paymentId',
-);
+      final monthlyLedgerRefs = await _ledgerService.prepareManyInTransaction(
+        transaction: transaction,
+        events: ledgerEvents,
+      );
 
-_ledgerService.writePreparedManyInTransaction(
-  transaction: transaction,
-  refs: monthlyLedgerRefs,
-  events: ledgerEvents,
-);
+      final monthlyAuditRef = await _auditService.prepareRecordInTransaction(
+        transaction: transaction,
+        eventId: 'payment_approved_$paymentId',
+      );
 
-_auditService.writePreparedRecordInTransaction(
-  transaction: transaction,
-  auditRef: monthlyAuditRef,
-  data: {
-    'adminUid': adminUid,
-    'adminName': adminName,
-    'action': 'payment_approved',
-    'targetCollection': 'payments',
-    'targetDocumentId': paymentId,
-    'description': 'Admin ले मासिक बचत तथा जरिमाना भुक्तानी स्वीकृत गर्नुभयो।',
-    'memberUid': memberUid,
-    'memberName': payment['memberName']?.toString() ?? '',
-    'amount': approvedAmount,
-    'oldValues': {
-      'status': 'pending',
-    },
-    'newValues': {
-      'status': 'approved',
-      'approvedAmount': approvedAmount,
-      'monthKeys': monthKeys,
-    },
-    'metadata': {
-      'ledgerEventCount': ledgerEvents.length,
-      'disciplinePointsDelta': pointAward.points,
-      'disciplinePointsReason': pointAward.reason,
-    },
-  },
-);
+      _ledgerService.writePreparedManyInTransaction(
+        transaction: transaction,
+        refs: monthlyLedgerRefs,
+        events: ledgerEvents,
+      );
+
+      _auditService.writePreparedRecordInTransaction(
+        transaction: transaction,
+        auditRef: monthlyAuditRef,
+        data: {
+          'adminUid': adminUid,
+          'adminName': adminName,
+          'action': 'payment_approved',
+          'targetCollection': 'payments',
+          'targetDocumentId': paymentId,
+          'description':
+              'Admin ले मासिक बचत तथा जरिमाना भुक्तानी स्वीकृत गर्नुभयो।',
+          'memberUid': memberUid,
+          'memberName': payment['memberName']?.toString() ?? '',
+          'amount': approvedAmount,
+          'oldValues': {
+            'status': 'pending',
+          },
+          'newValues': {
+            'status': 'approved',
+            'approvedAmount': approvedAmount,
+            'monthKeys': monthKeys,
+          },
+          'metadata': {
+            'ledgerEventCount': ledgerEvents.length,
+            'disciplinePointsDelta': pointAward.points,
+            'disciplinePointsReason': pointAward.reason,
+          },
+        },
+      );
 
       // प्रत्येक स्वीकृत आंशिक भुक्तानीको क्रम सुरक्षित राख्ने।
       if (partialMonthRef != null) {
@@ -1054,16 +1061,14 @@ _auditService.writePreparedRecordInTransaction(
       }
     });
 
-    try {
-      await NotificationService.sendToMember(
-        memberUid: initialMemberUid,
-        title: 'भुक्तानी स्वीकृत भयो',
-        message: 'तपाईंको रु. $approvedAmount भुक्तानी स्वीकृत भएको छ।',
-        type: 'payment_approved',
-        relatedId: paymentId,
-      );
-    } catch (e) {
+    NotificationService.sendToMember(
+      memberUid: initialMemberUid,
+      title: 'भुक्तानी स्वीकृत भयो',
+      message: 'तपाईंको रु. $approvedAmount भुक्तानी स्वीकृत भएको छ।',
+      type: 'payment_approved',
+      relatedId: paymentId,
+    ).catchError((Object e) {
       print('Payment approval notification error: $e');
-    }
+    });
   }
 }

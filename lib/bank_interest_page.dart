@@ -156,7 +156,7 @@ class _BankInterestPageState extends State<BankInterestPage> {
 
   bool get _isDistributionDate {
     final today = DateTime.now().toNepaliDateTime();
-    return today.day == 1 && [4, 7, 10, 12].contains(today.month);
+    return today.day == 1 && [1, 4, 7, 10].contains(today.month);
   }
 
   String _bsDate(NepaliDateTime date) {
@@ -167,9 +167,9 @@ class _BankInterestPageState extends State<BankInterestPage> {
     await _run(() async {
       final today = DateTime.now().toNepaliDateTime();
 
-      if (today.day != 1 || ![4, 7, 10, 12].contains(today.month)) {
+      if (today.day != 1 || ![1, 4, 7, 10].contains(today.month)) {
         throw StateError(
-            'ब्याज साउन १, कात्तिक १, माघ १ वा चैत १ मा मात्र पोस्ट गर्न मिल्छ।');
+            'ब्याज वैशाख १, साउन १, कात्तिक १ वा माघ १ मा मात्र पोस्ट गर्न मिल्छ।');
       }
 
       final config = await FirebaseFirestore.instance
@@ -465,25 +465,25 @@ class _BankInterestPageState extends State<BankInterestPage> {
                     children: [
                       _resultRow(
                           'सामान्य कोषको कुल ब्याज', _result!.generalInterest),
-                      _resultRow('सामान्य कोषको १३% कर',
-                          _result!.generalInterest * 0.13),
+                      _resultRow('सामान्य कोषको ६% कर',
+                          _result!.generalInterest * 0.06),
                       _resultRow('सामान्य कोषमा खुद जम्मा',
-                          _result!.generalInterest * 0.87,
+                          _result!.generalInterest * 0.94,
                           bold: true),
                       const Divider(height: 18),
                       _resultRow(
                           'बीमा कोषको कुल ब्याज', _result!.insuranceInterest),
-                      _resultRow('बीमा कोषको १३% कर',
-                          _result!.insuranceInterest * 0.13),
+                      _resultRow('बीमा कोषको ६% कर',
+                          _result!.insuranceInterest * 0.06),
                       _resultRow('बीमा कोषमा खुद जम्मा',
-                          _result!.insuranceInterest * 0.87,
+                          _result!.insuranceInterest * 0.94,
                           bold: true),
                       const Divider(height: 22),
                       _resultRow('कुल ब्याज', _result!.totalInterest,
                           bold: true),
-                      _resultRow('कुल १३% कर', _result!.totalInterest * 0.13),
+                      _resultRow('कुल ६% कर', _result!.totalInterest * 0.06),
                       _resultRow('दुवै कोषमा जम्मा हुने खुद ब्याज',
-                          _result!.totalInterest * 0.87,
+                          _result!.totalInterest * 0.94,
                           bold: true),
                       const SizedBox(height: 12),
                       _infoRow('गणना भएका दिन', '${_result!.totalDays} दिन'),
@@ -514,7 +514,7 @@ class _BankInterestPageState extends State<BankInterestPage> {
                         ),
                       ] else
                         const Text(
-                          'यो पूर्वावलोकन मात्र हो। पोस्टिङ साउन १, कात्तिक १, माघ १ वा चैत १ मा मात्र उपलब्ध हुन्छ।',
+                          'यो पूर्वावलोकन मात्र हो। पोस्टिङ वैशाख १, साउन १, कात्तिक १ वा माघ १ मा मात्र उपलब्ध हुन्छ।',
                           style:
                               TextStyle(color: Colors.deepOrange, fontSize: 12),
                         ),

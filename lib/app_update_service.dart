@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 class AppUpdateInfo {
   final int latestVersionCode;
+  final String currentVersion;
   final String latestVersion;
   final String apkUrl;
   final bool forceUpdate;
@@ -15,6 +16,7 @@ class AppUpdateInfo {
 
   const AppUpdateInfo({
     required this.latestVersionCode,
+    required this.currentVersion,
     required this.latestVersion,
     required this.apkUrl,
     required this.forceUpdate,
@@ -93,6 +95,7 @@ class AppUpdateService {
 
       return AppUpdateInfo(
         latestVersionCode: versionCode,
+        currentVersion: packageInfo.version,
         latestVersion: version,
         apkUrl: apkUrl,
         forceUpdate: forceUpdate,
@@ -117,43 +120,93 @@ class AppUpdateService {
     return null;
   }
 
-  static Future<bool> downloadAndInstall(String apkUrl) async {
+  static Future<bool> downloadAndInstall(
+    String apkUrl, {
+    void Function(int received, int total)? onProgress,
+  }) async {
+    final client = http.Client();
+    File? partialFile;
+
     try {
       final uri = Uri.tryParse(apkUrl);
       if (uri == null || uri.scheme != 'https' || uri.host != 'github.com') {
         return false;
       }
 
-      final response = await http.get(
-        uri,
-        headers: const {'User-Agent': 'Paribarik-Bachat-Kosh-Android-App'},
-      ).timeout(const Duration(minutes: 5));
-      if (response.statusCode != 200 || response.bodyBytes.length < 1024 * 1024) {
-        return false;
-      }
+      final request = http.Request('GET', uri)
+        ..headers['User-Agent'] = 'Paribarik-Bachat-Kosh-Android-App';
 
-      final bytes = response.bodyBytes;
-      // APK files are ZIP containers. Reject HTML error pages or other content.
-      if (bytes.length < 4 ||
-          bytes[0] != 0x50 ||
-          bytes[1] != 0x4B ||
-          bytes[2] != 0x03 ||
-          bytes[3] != 0x04) {
-        return false;
-      }
+      final response = await client.send(request).timeout(
+            const Duration(minutes: 5),
+          );
 
+      if (response.statusCode != 200) return false;
+
+      final total = response.contentLength ?? 0;
       final directory = await getApplicationSupportDirectory();
-      final apkFile = File('${directory.path}/paribarik-bachat-kosh-update.apk');
-      if (await apkFile.exists()) await apkFile.delete();
-      await apkFile.writeAsBytes(bytes, flush: true);
+
+      final apkFile = File(
+        '${directory.path}/paribarik-bachat-kosh-update.apk',
+      );
+      partialFile = File('${apkFile.path}.part');
+
+      if (await partialFile.exists()) {
+        await partialFile.delete();
+      }
+
+      final sink = partialFile.openWrite();
+      var received = 0;
+      final firstBytes = <int>[];
+
+      try {
+        await for (final chunk in response.stream.timeout(
+          const Duration(minutes: 5),
+        )) {
+          if (firstBytes.length < 4) {
+            firstBytes.addAll(
+              chunk.take(4 - firstBytes.length),
+            );
+          }
+
+          sink.add(chunk);
+          received += chunk.length;
+          onProgress?.call(received, total);
+        }
+
+        await sink.flush();
+      } finally {
+        await sink.close();
+      }
+
+      if (received < 1024 * 1024 ||
+          firstBytes.length < 4 ||
+          firstBytes[0] != 0x50 ||
+          firstBytes[1] != 0x4B ||
+          firstBytes[2] != 0x03 ||
+          firstBytes[3] != 0x04) {
+        await partialFile.delete();
+        return false;
+      }
+
+      if (await apkFile.exists()) {
+        await apkFile.delete();
+      }
+
+      final downloadedApk = await partialFile.rename(apkFile.path);
 
       final result = await OpenFilex.open(
-        apkFile.path,
+        downloadedApk.path,
         type: 'application/vnd.android.package-archive',
       );
+
       return result.type == ResultType.done;
     } catch (_) {
+      if (partialFile != null && await partialFile.exists()) {
+        await partialFile.delete();
+      }
       return false;
+    } finally {
+      client.close();
     }
   }
 }

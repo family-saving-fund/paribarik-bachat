@@ -192,9 +192,9 @@ class BankInterestService {
     if (endYear == null ||
         endMonth == null ||
         endDay != 1 ||
-        ![4, 7, 10, 12].contains(endMonth)) {
+        ![1, 4, 7, 10].contains(endMonth)) {
       throw ArgumentError(
-        'ब्याज श्रावण १, कार्तिक १, माघ १ वा चैत १ मा मात्र पोस्ट गर्न मिल्छ।',
+        'ब्याज वैशाख १, श्रावण १, कार्तिक १ वा माघ १ मा मात्र पोस्ट गर्न मिल्छ।',
       );
     }
 
@@ -205,8 +205,8 @@ class BankInterestService {
       throw ArgumentError('ब्याज रकम ऋणात्मक हुन मिल्दैन।');
     }
 
-    // दुवै कोषको ब्याजमा छुट्टाछुट्टै १३% कर कट्टी।
-    const taxRate = 0.13;
+    // दुवै कोषको ब्याजमा छुट्टाछुट्टै ६% कर कट्टी।
+    const taxRate = 0.06;
     final generalTax = result.generalInterest * taxRate;
     final insuranceTax = result.insuranceInterest * taxRate;
     final generalNetInterest = result.generalInterest - generalTax;
@@ -464,20 +464,21 @@ class BankInterestService {
           );
           break;
 
-        case 'other_income': {
-          final isInsurance = metadata['fundType'] == 'insurance';
-          addEvent(
-            rawDate: item['bsDate'],
-            fundType: isInsurance
-                ? BankInterestFundType.insurance
-                : BankInterestFundType.general,
-            delta: _toDouble(item['amount']),
-            description: isInsurance
-                ? 'बीमा कोषको अन्य आम्दानी'
-                : 'बचत कोषको अन्य आम्दानी',
-          );
-          break;
-        }
+        case 'other_income':
+          {
+            final isInsurance = metadata['fundType'] == 'insurance';
+            addEvent(
+              rawDate: item['bsDate'],
+              fundType: isInsurance
+                  ? BankInterestFundType.insurance
+                  : BankInterestFundType.general,
+              delta: _toDouble(item['amount']),
+              description: isInsurance
+                  ? 'बीमा कोषको अन्य आम्दानी'
+                  : 'बचत कोषको अन्य आम्दानी',
+            );
+            break;
+          }
 
         case 'loan_repayment':
           addEvent(
@@ -496,6 +497,13 @@ class BankInterestService {
       final loan = doc.data();
       final date = loan['disbursedBsDate'];
       final amount = _toDouble(loan['disbursedAmount']);
+
+      // वास्तविक रूपमा वितरण भएको ऋण मात्र गणनामा समावेश गर्ने।
+      // completed ऋणको पुरानो निकासा इतिहास पनि कायम राख्ने।
+      if (date == null || date.toString().trim().isEmpty || amount <= 0) {
+        continue;
+      }
+
       addEvent(
         rawDate: date,
         fundType: BankInterestFundType.general,

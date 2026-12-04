@@ -188,12 +188,72 @@ class _LoginPageState extends State<LoginPage> {
 
     if (!mounted || update == null) return;
 
-    _showMessage(
-      'नयाँ Version ${update.latestVersion} डाउनलोड हुँदैछ...',
+    int received = 0;
+    int total = 0;
+    StateSetter? updateProgressDialog;
+
+    String mb(int bytes) => (bytes / (1024 * 1024)).toStringAsFixed(1);
+
+    final dialogFuture = showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            updateProgressDialog = setDialogState;
+
+            final progress = total > 0
+                ? (received / total).clamp(0.0, 1.0).toDouble()
+                : null;
+
+            final percent = total > 0
+                ? (received / total * 100).clamp(0, 100).toStringAsFixed(0)
+                : '0';
+
+            return AlertDialog(
+              title: const Text('नयाँ Version डाउनलोड हुँदैछ'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('हालको Version: ${update.currentVersion}'),
+                  const SizedBox(height: 6),
+                  Text('नयाँ Version: ${update.latestVersion}'),
+                  const SizedBox(height: 18),
+                  LinearProgressIndicator(value: progress),
+                  const SizedBox(height: 12),
+                  Text(
+                    total > 0
+                        ? 'डाउनलोड: $percent% '
+                            '(${mb(received)} / ${mb(total)} MB)'
+                        : 'डाउनलोड: ${mb(received)} MB',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
     );
 
-    final openedInstaller =
-        await AppUpdateService.downloadAndInstall(update.apkUrl);
+    final openedInstaller = await AppUpdateService.downloadAndInstall(
+      update.apkUrl,
+      onProgress: (downloaded, fileSize) {
+        if (!mounted) return;
+
+        received = downloaded;
+        total = fileSize;
+        updateProgressDialog?.call(() {});
+      },
+    );
+
+    if (!mounted) return;
+
+    Navigator.of(context, rootNavigator: true).pop();
+    await dialogFuture;
 
     if (!mounted) return;
 
@@ -1491,13 +1551,15 @@ class _DeactivatedMemberDashboard extends StatelessWidget {
         (name) => name.replaceAll(RegExp(r'\s+'), '') == normalized);
     final safe = index < 0 ? 0 : index;
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance.collection('member').doc(uid).snapshots(),
+      stream:
+          FirebaseFirestore.instance.collection('member').doc(uid).snapshots(),
       builder: (context, memberSnapshot) {
         final profileImageUrl =
             memberSnapshot.data?.data()?['profileImageUrl']?.toString();
         return ListView(padding: const EdgeInsets.all(16), children: [
           _DashboardAtmCard(
-            name: memberName.isEmpty ? DashboardContent.names[safe] : memberName,
+            name:
+                memberName.isEmpty ? DashboardContent.names[safe] : memberName,
             photo: DashboardContent.photos[safe],
             photoUrl: profileImageUrl,
             background: DashboardContent.backgrounds[safe],
@@ -1514,7 +1576,9 @@ class _DeactivatedMemberDashboard extends StatelessWidget {
                 'तपाईंको खाता निष्क्रिय छ। कृपया Admin लाई सम्पर्क गर्नुहोस्।',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                    color: Colors.red, fontWeight: FontWeight.bold, fontSize: 17)),
+                    color: Colors.red,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 17)),
           )),
           const SizedBox(height: 12),
           Container(
@@ -1526,8 +1590,8 @@ class _DeactivatedMemberDashboard extends StatelessWidget {
                 border: Border.all(color: Colors.orange)),
             child: const Column(children: [
               Text('संस्थाको कुल बचत',
-                  style:
-                      TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                  style: TextStyle(
+                      color: Colors.white, fontWeight: FontWeight.bold)),
               SizedBox(height: 5),
               Text('XXX',
                   style: TextStyle(
@@ -1572,7 +1636,6 @@ class _DeactivatedMemberDashboard extends StatelessWidget {
       },
     );
   }
-
 }
 
 class VotingMenuPage extends StatelessWidget {
@@ -2120,8 +2183,7 @@ class _DashboardContentState extends State<DashboardContent> {
                               data['isInstitutionIncome'] == false) {
                             continue;
                           }
-                          final amount =
-                              (data['amount'] as num?)?.toInt() ?? 0;
+                          final amount = (data['amount'] as num?)?.toInt() ?? 0;
                           if (data['fundType'] == 'general') {
                             generalBankInterest += amount;
                           } else if (data['fundType'] == 'insurance') {
@@ -2135,432 +2197,450 @@ class _DashboardContentState extends State<DashboardContent> {
                             generalBankInterest -
                             totalExpenses;
 
-                        final totalInstitutionInsurance =
-                            institutionInsurance +
+                        final totalInstitutionInsurance = institutionInsurance +
                             insurancePenaltyTotal +
                             insuranceBankInterest -
                             insuranceExpenses;
 
-                        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                      stream: _loanService.watchActiveLoans(),
-                      builder: (context, loanSnapshot) {
-                        if (loanSnapshot.hasError) {
-                          return const Center(
-                            child: Text('ऋण विवरण लोड भएन।'),
-                          );
-                        }
+                        return StreamBuilder<
+                            QuerySnapshot<Map<String, dynamic>>>(
+                          stream: _loanService.watchActiveLoans(),
+                          builder: (context, loanSnapshot) {
+                            if (loanSnapshot.hasError) {
+                              return const Center(
+                                child: Text('ऋण विवरण लोड भएन।'),
+                              );
+                            }
 
-                        if (!loanSnapshot.hasData) {
-                          return const Center(
-                            child: CircularProgressIndicator(),
-                          );
-                        }
+                            if (!loanSnapshot.hasData) {
+                              return const Center(
+                                child: CircularProgressIndicator(),
+                              );
+                            }
 
-                        final loanTotals = <String, int>{};
+                            final loanTotals = <String, int>{};
 
-                        for (final doc in loanSnapshot.data!.docs) {
-                          final data = doc.data();
-                          final memberUid = data['memberUid']?.toString() ?? '';
+                            for (final doc in loanSnapshot.data!.docs) {
+                              final data = doc.data();
+                              final memberUid =
+                                  data['memberUid']?.toString() ?? '';
 
-                          final outstanding = data['outstandingPrincipal'] ??
-                              data['remainingPrincipal'] ??
-                              data['disbursedAmount'] ??
-                              data['approvedAmount'] ??
-                              0;
+                              final outstanding =
+                                  data['outstandingPrincipal'] ??
+                                      data['remainingPrincipal'] ??
+                                      data['disbursedAmount'] ??
+                                      data['approvedAmount'] ??
+                                      0;
 
-                          loanTotals[memberUid] = (loanTotals[memberUid] ?? 0) +
-                              ((outstanding as num).toInt());
-                        }
-                        // संस्थाको कुल बाँकी ऋण साँवा
-                        final totalOutstandingLoans =
-                            loanTotals.values.fold<int>(
-                          0,
-                          (total, amount) => total + amount,
-                        );
+                              loanTotals[memberUid] =
+                                  (loanTotals[memberUid] ?? 0) +
+                                      ((outstanding as num).toInt());
+                            }
+                            // संस्थाको कुल बाँकी ऋण साँवा
+                            final totalOutstandingLoans =
+                                loanTotals.values.fold<int>(
+                              0,
+                              (total, amount) => total + amount,
+                            );
 
 // संस्थाको उपलब्ध कोष
-                        final availableInstitutionFund =
-                            totalInstitutionSavings - totalOutstandingLoans > 0
-                                ? totalInstitutionSavings -
-                                    totalOutstandingLoans
-                                : 0;
+                            final availableInstitutionFund =
+                                totalInstitutionSavings -
+                                            totalOutstandingLoans >
+                                        0
+                                    ? totalInstitutionSavings -
+                                        totalOutstandingLoans
+                                    : 0;
 
-                        return ListView(
-                          padding: const EdgeInsets.all(14),
-                          children: [
-                            // Welcome message
-
-                            DashboardAnniversaryBanner(
-                              memberName: widget.memberName.isEmpty
-                                  ? DashboardContent.names[safeIndex]
-                                  : widget.memberName,
-                            ),
-                            const SizedBox(height: 16),
-
-                            const SizedBox(height: 20),
-
-                            // Main ATM card for the logged-in member
-                            _DashboardAtmCard(
-                              name: DashboardContent.names[safeIndex],
-                              photo: DashboardContent.photos[safeIndex],
-                              photoUrl: profileImageUrlByUid[widget.uid],
-                              background:
-                                  DashboardContent.backgrounds[safeIndex],
-                              savings: 'रु. $ownSavings',
-                              loan: 'रु. ${loanTotals[widget.uid] ?? 0}',
-                              disciplinePoints:
-                                  disciplinePointsByUid[widget.uid] ?? 0,
-                              large: true,
-                              onSavingsTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => ContributionHistoryPage(
-                                    fundType: 'savings',
-                                    memberUid: widget.uid,
-                                    memberName: widget.memberName,
-                                  ),
-                                ),
-                              ),
-                            ),
-
-                            const SizedBox(height: 14),
-
-                            Center(
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(18),
-                                onTap: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => ContributionHistoryPage(
-                                      fundType: 'savings',
-                                      showAllMembers: true,
-                                      fundBalance: totalInstitutionSavings,
-                                      fundBalanceLabel: 'संस्थाको कुल बचत मौज्दात',
-                                    ),
-                                  ),
-                                ),
-                                child: Container(
-                                width: 300,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 14,
-                                ),
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [
-                                      Color(0xFF102A43),
-                                      Color(0xFF245B4A),
-                                      Color(0xFFB88632),
-                                    ],
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                  ),
-                                  borderRadius: BorderRadius.circular(18),
-                                  border: Border.all(
-                                    color: const Color(0xFFFFD166),
-                                    width: 1.5,
-                                  ),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                      color: Colors.black26,
-                                      blurRadius: 9,
-                                      offset: Offset(0, 4),
-                                    ),
-                                  ],
-                                ),
-                                child: Column(
-                                  children: [
-                                    const Text(
-                                      'संस्थाको कुल बचत',
-                                      style: TextStyle(
-                                        color: Color(0xFFFFE7A0),
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 5),
-                                    Text(
-                                      'रु. $totalInstitutionSavings',
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 23,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 0.5,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                ),
-                              ),
-                            ),
-
-                            const SizedBox(height: 22),
-                            const Text(
-                              'सेवाहरु',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-
-                            Row(
+                            return ListView(
+                              padding: const EdgeInsets.all(14),
                               children: [
-                                Expanded(
-                                  child: SummaryCard(
-                                    title: 'कुल बचत',
-                                    amount: 'रु. $ownSavings',
-                                    icon: Icons.savings,
-                                    color: const Color(0xFF167D46),
+                                // Welcome message
+
+                                DashboardAnniversaryBanner(
+                                  memberName: widget.memberName.isEmpty
+                                      ? DashboardContent.names[safeIndex]
+                                      : widget.memberName,
+                                ),
+                                const SizedBox(height: 16),
+
+                                const SizedBox(height: 20),
+
+                                // Main ATM card for the logged-in member
+                                _DashboardAtmCard(
+                                  name: DashboardContent.names[safeIndex],
+                                  photo: DashboardContent.photos[safeIndex],
+                                  photoUrl: profileImageUrlByUid[widget.uid],
+                                  background:
+                                      DashboardContent.backgrounds[safeIndex],
+                                  savings: 'रु. $ownSavings',
+                                  loan: 'रु. ${loanTotals[widget.uid] ?? 0}',
+                                  disciplinePoints:
+                                      disciplinePointsByUid[widget.uid] ?? 0,
+                                  large: true,
+                                  onSavingsTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => ContributionHistoryPage(
+                                        fundType: 'savings',
+                                        memberUid: widget.uid,
+                                        memberName: widget.memberName,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+
+                                const SizedBox(height: 14),
+
+                                Center(
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(18),
                                     onTap: () => Navigator.push(
                                       context,
                                       MaterialPageRoute(
                                         builder: (_) => ContributionHistoryPage(
                                           fundType: 'savings',
-                                          memberUid: widget.uid,
-                                          memberName: widget.memberName,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: SummaryCard(
-                                    title: 'बिमा',
-                                    amount: 'रु. $ownInsurance',
-                                    icon: Icons.health_and_safety_outlined,
-                                    color: const Color(0xFF2469B3),
-                                    onTap: () => Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => ContributionHistoryPage(
-                                          fundType: 'insurance',
-                                          memberUid: widget.uid,
-                                          memberName: widget.memberName,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: SummaryCard(
-                                    title: 'संस्थाको उपलब्ध कोष',
-                                    amount: 'रु. $availableInstitutionFund',
-                                    icon: Icons.account_balance,
-                                    color: const Color(0xFF167D46),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: SummaryCard(
-                                    title: 'संस्थाको कुल बीमा',
-                                    amount: 'रु. $totalInstitutionInsurance',
-                                    icon: Icons.health_and_safety,
-                                    color: const Color(0xFF2469B3),
-                                    onTap: () => Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => ContributionHistoryPage(
-                                          fundType: 'insurance',
                                           showAllMembers: true,
-                                          fundBalance: totalInstitutionInsurance,
-                                          fundBalanceLabel: 'संस्थाको कुल बीमा मौज्दात',
+                                          fundBalance: totalInstitutionSavings,
+                                          fundBalanceLabel:
+                                              'संस्थाको कुल बचत मौज्दात',
                                         ),
                                       ),
                                     ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: SummaryCard(
-                                    title: 'मासिक भुक्तानी',
-                                    amount: 'भुक्तानी गर्नुहोस्',
-                                    icon: Icons.calendar_month,
-                                    color: const Color(0xFF8A54B8),
-                                    onTap: () {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (context) =>
-                                              PaymentOptionsPage(
-                                            memberName: widget.memberName,
-                                            uid: widget.uid,
-                                          ),
+                                    child: Container(
+                                      width: 300,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 20,
+                                        vertical: 14,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        gradient: const LinearGradient(
+                                          colors: [
+                                            Color(0xFF102A43),
+                                            Color(0xFF245B4A),
+                                            Color(0xFFB88632),
+                                          ],
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
                                         ),
-                                      );
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: SummaryCard(
-                                    title: 'Donate गर्नुहोस्',
-                                    amount: 'चन्दा / दान',
-                                    icon: Icons.volunteer_activism,
-                                    color: const Color(0xFFE28A22),
-                                  ),
-                                ),
-                              ],
-                            ),
-
-                            const SizedBox(height: 10),
-
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: SummaryCard(
-                                    title: 'भुक्तानी ढिलाइ सूचना',
-                                    amount: 'जानकारी पेश गर्नुहोस्',
-                                    icon: Icons.event_note,
-                                    color: const Color(0xFFE28A22),
-                                    onTap: () {
-                                      final today = NepaliDateTime.fromDateTime(
-                                          DateTime.now());
-
-                                      if (today.day < 1 || today.day > 9) {
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                          const SnackBar(
-                                            content: Text(
-                                              'यो सुविधा प्रत्येक महिनाको १ देखि ९ गतेसम्म मात्र उपलब्ध छ।',
+                                        borderRadius: BorderRadius.circular(18),
+                                        border: Border.all(
+                                          color: const Color(0xFFFFD166),
+                                          width: 1.5,
+                                        ),
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: Colors.black26,
+                                            blurRadius: 9,
+                                            offset: Offset(0, 4),
+                                          ),
+                                        ],
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          const Text(
+                                            'संस्थाको कुल बचत',
+                                            style: TextStyle(
+                                              color: Color(0xFFFFE7A0),
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.bold,
                                             ),
                                           ),
-                                        );
-                                        return;
-                                      }
-
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (context) =>
-                                              LatePaymentNoticePage(
-                                            memberName: widget.memberName,
-                                            uid: widget.uid,
+                                          const SizedBox(height: 5),
+                                          Text(
+                                            'रु. $totalInstitutionSavings',
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 23,
+                                              fontWeight: FontWeight.w900,
+                                              letterSpacing: 0.5,
+                                            ),
                                           ),
-                                        ),
-                                      );
-                                    },
+                                        ],
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ],
-                            ),
 
-                            const SizedBox(height: 22),
-                            const Text(
-                              'अन्य सदस्यहरू',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
+                                const SizedBox(height: 22),
+                                const Text(
+                                  'सेवाहरु',
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
 
-                            // Remaining five members
-                            ...otherMembers.map((index) {
-                              final otherUid = memberUidByName[
-                                    DashboardContent.names[index]
-                                        .trim()
-                                        .replaceAll(RegExp(r'\s+'), '')
-                                  ] ??
-                                  '';
-                              return _DashboardAtmCard(
-                                name: DashboardContent.names[index],
-                                photo: DashboardContent.photos[index],
-                                photoUrl: profileImageUrlByUid[otherUid],
-                                background: DashboardContent.backgrounds[index],
-                                savings: 'रु. ${savingsTotals[otherUid] ?? 0}',
-                                loan: 'रु. ${loanTotals[otherUid] ?? 0}',
-                                disciplinePoints:
-                                    disciplinePointsByUid[otherUid] ?? 0,
-                                large: false,
-                                onSavingsTap: otherUid.isEmpty
-                                    ? null
-                                    : () => Navigator.push(
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: SummaryCard(
+                                        title: 'कुल बचत',
+                                        amount: 'रु. $ownSavings',
+                                        icon: Icons.savings,
+                                        color: const Color(0xFF167D46),
+                                        onTap: () => Navigator.push(
                                           context,
                                           MaterialPageRoute(
-                                            builder: (_) => ContributionHistoryPage(
+                                            builder: (_) =>
+                                                ContributionHistoryPage(
                                               fundType: 'savings',
-                                              memberUid: otherUid,
-                                              memberName: DashboardContent.names[index],
+                                              memberUid: widget.uid,
+                                              memberName: widget.memberName,
                                             ),
                                           ),
                                         ),
-                              );
-                            }),
-
-                            const SizedBox(height: 20),
-                            const Text(
-                              'मुख्य सेवाहरू',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            const ServiceTile(
-                              icon: Icons.savings_outlined,
-                              title: 'मासिक बचत',
-                              subtitle: 'बचत तथा योगदान विवरण',
-                            ),
-                            const ServiceTile(
-                              icon: Icons.request_quote_outlined,
-                              title: 'ऋण व्यवस्थापन',
-                              subtitle: 'ऋण तथा किस्ता विवरण',
-                            ),
-
-                            ServiceTile(
-                              icon: Icons.health_and_safety_outlined,
-                              title: 'बीमा',
-                              subtitle: 'बीमा कोष, दाबी फाराम तथा अभिलेख',
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) =>
-                                        InsuranceManagementPage(
-                                      uid: widget.uid,
-                                      memberName: widget.memberName,
-                                      isAdmin: !widget.memberOnly,
+                                      ),
                                     ),
-                                  ),
-                                );
-                              },
-                            ),
-                            ServiceTile(
-                              icon: Icons.receipt_long_outlined,
-                              title: 'रिपोर्ट तथा विवरण',
-                              subtitle: 'आर्थिक कारोबारको विवरण',
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) => FinancialReportPage(
-                                      memberUid: widget.uid,
-                                      memberName: widget.memberName,
-                                      role: widget.memberOnly
-                                          ? 'member'
-                                          : 'admin',
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: SummaryCard(
+                                        title: 'बिमा',
+                                        amount: 'रु. $ownInsurance',
+                                        icon: Icons.health_and_safety_outlined,
+                                        color: const Color(0xFF2469B3),
+                                        onTap: () => Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) =>
+                                                ContributionHistoryPage(
+                                              fundType: 'insurance',
+                                              memberUid: widget.uid,
+                                              memberName: widget.memberName,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
                                     ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: SummaryCard(
+                                        title: 'संस्थाको उपलब्ध कोष',
+                                        amount: 'रु. $availableInstitutionFund',
+                                        icon: Icons.account_balance,
+                                        color: const Color(0xFF167D46),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: SummaryCard(
+                                        title: 'संस्थाको कुल बीमा',
+                                        amount:
+                                            'रु. $totalInstitutionInsurance',
+                                        icon: Icons.health_and_safety,
+                                        color: const Color(0xFF2469B3),
+                                        onTap: () => Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) =>
+                                                ContributionHistoryPage(
+                                              fundType: 'insurance',
+                                              showAllMembers: true,
+                                              fundBalance:
+                                                  totalInstitutionInsurance,
+                                              fundBalanceLabel:
+                                                  'संस्थाको कुल बीमा मौज्दात',
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: SummaryCard(
+                                        title: 'मासिक भुक्तानी',
+                                        amount: 'भुक्तानी गर्नुहोस्',
+                                        icon: Icons.calendar_month,
+                                        color: const Color(0xFF8A54B8),
+                                        onTap: () {
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) =>
+                                                  PaymentOptionsPage(
+                                                memberName: widget.memberName,
+                                                uid: widget.uid,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: SummaryCard(
+                                        title: 'Donate गर्नुहोस्',
+                                        amount: 'चन्दा / दान',
+                                        icon: Icons.volunteer_activism,
+                                        color: const Color(0xFFE28A22),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+
+                                const SizedBox(height: 10),
+
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: SummaryCard(
+                                        title: 'भुक्तानी ढिलाइ सूचना',
+                                        amount: 'जानकारी पेश गर्नुहोस्',
+                                        icon: Icons.event_note,
+                                        color: const Color(0xFFE28A22),
+                                        onTap: () {
+                                          final today =
+                                              NepaliDateTime.fromDateTime(
+                                                  DateTime.now());
+
+                                          if (today.day < 1 || today.day > 9) {
+                                            ScaffoldMessenger.of(context)
+                                                .showSnackBar(
+                                              const SnackBar(
+                                                content: Text(
+                                                  'यो सुविधा प्रत्येक महिनाको १ देखि ९ गतेसम्म मात्र उपलब्ध छ।',
+                                                ),
+                                              ),
+                                            );
+                                            return;
+                                          }
+
+                                          Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) =>
+                                                  LatePaymentNoticePage(
+                                                memberName: widget.memberName,
+                                                uid: widget.uid,
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  ],
+                                ),
+
+                                const SizedBox(height: 22),
+                                const Text(
+                                  'अन्य सदस्यहरू',
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
                                   ),
-                                );
-                              },
-                            ),
-                          ],
+                                ),
+                                const SizedBox(height: 10),
+
+                                // Remaining five members
+                                ...otherMembers.map((index) {
+                                  final otherUid = memberUidByName[
+                                          DashboardContent.names[index]
+                                              .trim()
+                                              .replaceAll(
+                                                  RegExp(r'\s+'), '')] ??
+                                      '';
+                                  return _DashboardAtmCard(
+                                    name: DashboardContent.names[index],
+                                    photo: DashboardContent.photos[index],
+                                    photoUrl: profileImageUrlByUid[otherUid],
+                                    background:
+                                        DashboardContent.backgrounds[index],
+                                    savings:
+                                        'रु. ${savingsTotals[otherUid] ?? 0}',
+                                    loan: 'रु. ${loanTotals[otherUid] ?? 0}',
+                                    disciplinePoints:
+                                        disciplinePointsByUid[otherUid] ?? 0,
+                                    large: false,
+                                    onSavingsTap: otherUid.isEmpty
+                                        ? null
+                                        : () => Navigator.push(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    ContributionHistoryPage(
+                                                  fundType: 'savings',
+                                                  memberUid: otherUid,
+                                                  memberName: DashboardContent
+                                                      .names[index],
+                                                ),
+                                              ),
+                                            ),
+                                  );
+                                }),
+
+                                const SizedBox(height: 20),
+                                const Text(
+                                  'मुख्य सेवाहरू',
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                const ServiceTile(
+                                  icon: Icons.savings_outlined,
+                                  title: 'मासिक बचत',
+                                  subtitle: 'बचत तथा योगदान विवरण',
+                                ),
+                                const ServiceTile(
+                                  icon: Icons.request_quote_outlined,
+                                  title: 'ऋण व्यवस्थापन',
+                                  subtitle: 'ऋण तथा किस्ता विवरण',
+                                ),
+
+                                ServiceTile(
+                                  icon: Icons.health_and_safety_outlined,
+                                  title: 'बीमा',
+                                  subtitle: 'बीमा कोष, दाबी फाराम तथा अभिलेख',
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) =>
+                                            InsuranceManagementPage(
+                                          uid: widget.uid,
+                                          memberName: widget.memberName,
+                                          isAdmin: !widget.memberOnly,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                                ServiceTile(
+                                  icon: Icons.receipt_long_outlined,
+                                  title: 'रिपोर्ट तथा विवरण',
+                                  subtitle: 'आर्थिक कारोबारको विवरण',
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) =>
+                                            FinancialReportPage(
+                                          memberUid: widget.uid,
+                                          memberName: widget.memberName,
+                                          role: widget.memberOnly
+                                              ? 'member'
+                                              : 'admin',
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ],
+                            );
+                          },
                         );
-                      },
-                    );
                       },
                     );
                   },
@@ -2638,7 +2718,8 @@ class _DashboardAtmCard extends StatelessWidget {
                           width: large ? 56 : 44,
                           height: large ? 56 : 44,
                           fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) => Image.asset(
+                          errorBuilder: (context, error, stackTrace) =>
+                              Image.asset(
                             photo,
                             width: large ? 56 : 44,
                             height: large ? 56 : 44,
@@ -2650,7 +2731,8 @@ class _DashboardAtmCard extends StatelessWidget {
                           width: large ? 56 : 44,
                           height: large ? 56 : 44,
                           fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) => const Icon(
+                          errorBuilder: (context, error, stackTrace) =>
+                              const Icon(
                             Icons.person,
                             color: Colors.white,
                             size: 42,
@@ -2670,7 +2752,8 @@ class _DashboardAtmCard extends StatelessWidget {
                 ),
                 if (!redacted) ...[
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.28),
                       borderRadius: BorderRadius.circular(10),
@@ -3102,7 +3185,10 @@ class _MemberProfilePageState extends State<MemberProfilePage> {
       final imageUrl = Supabase.instance.client.storage
           .from('expense_vouchers')
           .getPublicUrl(path);
-      await FirebaseFirestore.instance.collection('member').doc(widget.uid).update({
+      await FirebaseFirestore.instance
+          .collection('member')
+          .doc(widget.uid)
+          .update({
         'profileImageUrl': imageUrl,
         'profileImageUpdatedAt': FieldValue.serverTimestamp(),
       });
@@ -3418,9 +3504,10 @@ class _MemberProfilePageState extends State<MemberProfilePage> {
               CircleAvatar(
                 radius: 48,
                 backgroundColor: const Color(0xFFE8EEF8),
-                backgroundImage: (data['profileImageUrl']?.toString().isNotEmpty == true)
-                    ? NetworkImage(data['profileImageUrl'].toString())
-                    : null,
+                backgroundImage:
+                    (data['profileImageUrl']?.toString().isNotEmpty == true)
+                        ? NetworkImage(data['profileImageUrl'].toString())
+                        : null,
                 child: (data['profileImageUrl']?.toString().isNotEmpty == true)
                     ? null
                     : const Icon(Icons.person, size: 55),
@@ -8105,8 +8192,14 @@ class _PaymentApprovalPageState extends State<PaymentApprovalPage> {
       );
       controller.dispose();
 
-      if (approvedAmount == null || !context.mounted) return;
+      debugPrint('APPROVE DIALOG RESULT: $approvedAmount');
+      debugPrint('APPROVE CONTEXT MOUNTED: ${context.mounted}');
+      if (approvedAmount == null || !context.mounted) {
+        debugPrint('APPROVE STOPPED: dialog result null or context unmounted');
+        return;
+      }
 
+      debugPrint('APPROVE SERVICE START: $paymentId, amount=$approvedAmount');
       await PaymentService().approvePayment(
         paymentId: paymentId,
         adminUid: adminUid,
@@ -8116,6 +8209,7 @@ class _PaymentApprovalPageState extends State<PaymentApprovalPage> {
             : 'रकम रु. $originalAmount बाट रु. $approvedAmount मा सच्याइयो',
       );
 
+      debugPrint('APPROVE SERVICE SUCCESS: $paymentId');
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -8264,7 +8358,8 @@ class _PaymentApprovalPageState extends State<PaymentApprovalPage> {
           }
           final docs = snapshot.data?.docs ?? [];
           if (docs.isEmpty) {
-            return const Center(child: Text('अहिले स्वीकृतिका लागि भुक्तानी छैन।'));
+            return const Center(
+                child: Text('अहिले स्वीकृतिका लागि भुक्तानी छैन।'));
           }
 
           return ListView.builder(
@@ -8342,7 +8437,8 @@ class _PaymentApprovalPageState extends State<PaymentApprovalPage> {
                             child: ElevatedButton(
                               onPressed: isBusy
                                   ? null
-                                  : () => _approve(context, doc.id, amount, adminUid),
+                                  : () => _approve(
+                                      context, doc.id, amount, adminUid),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Colors.green,
                                 foregroundColor: Colors.white,
