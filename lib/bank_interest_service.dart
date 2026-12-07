@@ -32,6 +32,74 @@ class BankInterestService {
     return double.tryParse(value?.toString() ?? '') ?? 0.0;
   }
 
+  /// Firestore मा पुराना कारोबारका BS मिति मानव-पठनीय नेपाली ढाँचामा
+  /// र नयाँ कारोबारका मिति yyyy-MM-dd ढाँचामा छन्। दुवैलाई मानक BS मितिमा बदल्ने।
+  NepaliDateTime? _parseTransactionBsDate(
+    dynamic rawDate, {
+    dynamic fallbackDate,
+  }) {
+    NepaliDateTime? parse(dynamic value) {
+      if (value is Timestamp) return value.toDate().toNepaliDateTime();
+      if (value is DateTime) return value.toNepaliDateTime();
+      if (value == null) return null;
+
+      var text = value.toString().trim();
+      if (text.isEmpty) return null;
+
+      const nepaliDigits = '०१२३४५६७८९';
+      for (var i = 0; i < nepaliDigits.length; i++) {
+        text = text.replaceAll(nepaliDigits[i], '$i');
+      }
+
+      final numeric = RegExp(r'^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$')
+          .firstMatch(text);
+      if (numeric != null) {
+        return NepaliDateTime(
+          int.parse(numeric.group(1)!),
+          int.parse(numeric.group(2)!),
+          int.parse(numeric.group(3)!),
+        );
+      }
+
+      const monthNumbers = <String, int>{
+        'बैशाख': 1,
+        'वैशाख': 1,
+        'जेठ': 2,
+        'जेष्ठ': 2,
+        'असार': 3,
+        'साउन': 4,
+        'श्रावण': 4,
+        'भदौ': 5,
+        'भाद्र': 5,
+        'असोज': 6,
+        'आश्विन': 6,
+        'कार्तिक': 7,
+        'मंसिर': 8,
+        'मङ्सिर': 8,
+        'पुष': 9,
+        'पौष': 9,
+        'माघ': 10,
+        'फागुन': 11,
+        'फाल्गुन': 11,
+        'चैत': 12,
+        'चैत्र': 12,
+      };
+      final words = RegExp(
+        r'(\d{4})\s*साल\s*([^\s]+)(?:\s+(\d{1,2})\s*गते)?',
+      ).firstMatch(text);
+      if (words != null) {
+        final month = monthNumbers[words.group(2)!];
+        final day = int.tryParse(words.group(3) ?? '');
+        if (month != null && day != null) {
+          return NepaliDateTime(int.parse(words.group(1)!), month, day);
+        }
+      }
+      return null;
+    }
+
+    return parse(rawDate) ?? parse(fallbackDate);
+  }
+
   /// नयाँ वार्षिक ब्याजदर सुरक्षित गर्ने; पुरानो दरको इतिहास राख्ने।
   Future<void> saveAnnualRate({
     required double annualRate,
@@ -393,29 +461,32 @@ class BankInterestService {
 
     void addEvent({
       required dynamic rawDate,
+      dynamic fallbackDate,
       required BankInterestFundType fundType,
       required double delta,
       required String description,
     }) {
-      final date = rawDate?.toString() ?? '';
-      if (date.isEmpty || delta == 0) return;
+      if (delta == 0) return;
 
-      final parts = date.split('-');
-      if (parts.length != 3) return;
-
-      final eventDate = NepaliDateTime(
-        int.parse(parts[0]),
-        int.parse(parts[1]),
-        int.parse(parts[2]),
+      final eventDate = _parseTransactionBsDate(
+        rawDate,
+        fallbackDate: fallbackDate,
       );
+      if (eventDate == null) {
+        throw FormatException(
+          '"$description" कारोबारको नेपाली मिति बुझिएन: $rawDate',
+        );
+      }
 
       if (eventDate.toDateTime().isBefore(startDate.toDateTime()) ||
           eventDate.toDateTime().isAfter(endDate.toDateTime())) {
         return;
       }
 
+      final normalizedDate =
+          '${eventDate.year}-${eventDate.month.toString().padLeft(2, '0')}-${eventDate.day.toString().padLeft(2, '0')}';
       events.add(BankInterestEvent(
-        bsDate: date,
+        bsDate: normalizedDate,
         fundType: fundType,
         amountDelta: delta,
         description: description,
@@ -435,6 +506,7 @@ class BankInterestService {
         case 'monthly_payment':
           addEvent(
             rawDate: item['bsDate'],
+            fallbackDate: item['createdAt'],
             fundType: BankInterestFundType.general,
             delta: _toDouble(metadata['personalSavingsAmount']) +
                 _toDouble(metadata['savingsPenaltyAmount']),
@@ -442,6 +514,7 @@ class BankInterestService {
           );
           addEvent(
             rawDate: item['bsDate'],
+            fallbackDate: item['createdAt'],
             fundType: BankInterestFundType.insurance,
             delta: _toDouble(metadata['insuranceSavingsAmount']) +
                 _toDouble(metadata['insurancePenaltyAmount']),
@@ -452,12 +525,14 @@ class BankInterestService {
         case 'donation':
           addEvent(
             rawDate: item['bsDate'],
+            fallbackDate: item['createdAt'],
             fundType: BankInterestFundType.general,
             delta: _toDouble(metadata['institutionSavingsAmount']),
             description: 'संस्थागत चन्दा',
           );
           addEvent(
             rawDate: item['bsDate'],
+            fallbackDate: item['createdAt'],
             fundType: BankInterestFundType.insurance,
             delta: _toDouble(metadata['insuranceAmount']),
             description: 'बीमा चन्दा',
@@ -469,6 +544,7 @@ class BankInterestService {
             final isInsurance = metadata['fundType'] == 'insurance';
             addEvent(
               rawDate: item['bsDate'],
+              fallbackDate: item['createdAt'],
               fundType: isInsurance
                   ? BankInterestFundType.insurance
                   : BankInterestFundType.general,
@@ -483,6 +559,7 @@ class BankInterestService {
         case 'loan_repayment':
           addEvent(
             rawDate: item['bsDate'],
+            fallbackDate: item['createdAt'],
             fundType: BankInterestFundType.general,
             delta: _toDouble(metadata['interestPaid']) +
                 _toDouble(metadata['principalPaid']),
@@ -500,12 +577,16 @@ class BankInterestService {
 
       // वास्तविक रूपमा वितरण भएको ऋण मात्र गणनामा समावेश गर्ने।
       // completed ऋणको पुरानो निकासा इतिहास पनि कायम राख्ने।
-      if (date == null || date.toString().trim().isEmpty || amount <= 0) {
+      final disbursedAt = loan['disbursedAt'];
+      if (((date == null || date.toString().trim().isEmpty) &&
+              disbursedAt == null) ||
+          amount <= 0) {
         continue;
       }
 
       addEvent(
         rawDate: date,
+        fallbackDate: disbursedAt,
         fundType: BankInterestFundType.general,
         delta: -amount,
         description: 'ऋण निकासा',
@@ -526,6 +607,7 @@ class BankInterestService {
       if (category == 'expense_withdrawal') {
         addEvent(
           rawDate: item['bsDate'],
+          fallbackDate: item['createdAt'],
           fundType: BankInterestFundType.general,
           delta: -amount,
           description: 'संस्थाको खर्च',
@@ -533,6 +615,7 @@ class BankInterestService {
       } else if (category == 'insurance_claim_payout') {
         addEvent(
           rawDate: item['bsDate'],
+          fallbackDate: item['createdAt'],
           fundType: BankInterestFundType.insurance,
           delta: -amount,
           description: 'बीमा दाबी भुक्तानी',

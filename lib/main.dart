@@ -8076,12 +8076,11 @@ class _PaymentApprovalPageState extends State<PaymentApprovalPage> {
   final Map<String, String> _busyActions = {};
 
   Future<void> _approve(
-    BuildContext context,
     String paymentId,
     int originalAmount,
     String adminUid,
   ) async {
-    if (_busyPaymentIds.contains(paymentId)) return;
+    if (_busyPaymentIds.contains(paymentId) || !mounted) return;
     setState(() {
       _busyPaymentIds.add(paymentId);
       _busyActions[paymentId] = 'approve';
@@ -8138,8 +8137,8 @@ class _PaymentApprovalPageState extends State<PaymentApprovalPage> {
       controller.dispose();
 
       debugPrint('APPROVE DIALOG RESULT: $approvedAmount');
-      debugPrint('APPROVE CONTEXT MOUNTED: ${context.mounted}');
-      if (approvedAmount == null || !context.mounted) {
+      debugPrint('APPROVE CONTEXT MOUNTED: ${mounted}');
+      if (approvedAmount == null || !mounted) {
         debugPrint('APPROVE STOPPED: dialog result null or context unmounted');
         return;
       }
@@ -8155,7 +8154,7 @@ class _PaymentApprovalPageState extends State<PaymentApprovalPage> {
       );
 
       debugPrint('APPROVE SERVICE SUCCESS: $paymentId');
-      if (!context.mounted) return;
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('भुक्तानी सफलतापूर्वक स्वीकृत भयो।'),
@@ -8166,7 +8165,7 @@ class _PaymentApprovalPageState extends State<PaymentApprovalPage> {
       debugPrint('APPROVE ERROR TYPE: ${e.runtimeType}');
       debugPrint('APPROVE ERROR: $e');
       debugPrint('APPROVE STACK: $stackTrace');
-      if (!context.mounted) return;
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('स्वीकृति असफल: ${e.runtimeType}\n$e'),
@@ -8185,11 +8184,10 @@ class _PaymentApprovalPageState extends State<PaymentApprovalPage> {
   }
 
   Future<void> _reject(
-    BuildContext context,
     String paymentId,
     String adminUid,
   ) async {
-    if (_busyPaymentIds.contains(paymentId)) return;
+    if (_busyPaymentIds.contains(paymentId) || !mounted) return;
     setState(() {
       _busyPaymentIds.add(paymentId);
       _busyActions[paymentId] = 'reject';
@@ -8223,7 +8221,7 @@ class _PaymentApprovalPageState extends State<PaymentApprovalPage> {
               onPressed: () {
                 final value = controller.text.trim();
                 if (value.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
                     const SnackBar(
                       content: Text('अस्वीकारको कारण लेख्नुहोस्।'),
                       backgroundColor: Colors.red,
@@ -8240,7 +8238,7 @@ class _PaymentApprovalPageState extends State<PaymentApprovalPage> {
       );
       controller.dispose();
 
-      if (reason == null || !context.mounted) return;
+      if (reason == null || !mounted) return;
 
       await PaymentService().rejectPayment(
         paymentId: paymentId,
@@ -8248,7 +8246,7 @@ class _PaymentApprovalPageState extends State<PaymentApprovalPage> {
         reason: reason,
       );
 
-      if (!context.mounted) return;
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('भुक्तानी अस्वीकार गरियो।'),
@@ -8256,7 +8254,7 @@ class _PaymentApprovalPageState extends State<PaymentApprovalPage> {
         ),
       );
     } catch (e) {
-      if (!context.mounted) return;
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('अस्वीकार गर्न सकिएन: $e'),
@@ -8383,7 +8381,7 @@ class _PaymentApprovalPageState extends State<PaymentApprovalPage> {
                               onPressed: isBusy
                                   ? null
                                   : () => _approve(
-                                      context, doc.id, amount, adminUid),
+                                      doc.id, amount, adminUid),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Colors.green,
                                 foregroundColor: Colors.white,
@@ -8398,7 +8396,7 @@ class _PaymentApprovalPageState extends State<PaymentApprovalPage> {
                           OutlinedButton(
                             onPressed: isBusy
                                 ? null
-                                : () => _reject(context, doc.id, adminUid),
+                                : () => _reject(doc.id, adminUid),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: Colors.red,
                               disabledForegroundColor: Colors.grey,
