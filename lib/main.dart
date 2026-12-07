@@ -2043,10 +2043,6 @@ class _DashboardContentState extends State<DashboardContent> {
             doc.data()['name'].toString().trim().replaceAll(RegExp(r'\s+'), ''):
                 doc.id,
         };
-        final disciplinePointsByUid = <String, int>{
-          for (final doc in memberSnapshot.data!.docs)
-            doc.id: (doc.data()['disciplinePoints'] as num?)?.toInt() ?? 0,
-        };
         final profileImageUrlByUid = <String, String>{
           for (final doc in memberSnapshot.data!.docs)
             doc.id: doc.data()['profileImageUrl']?.toString() ?? '',
@@ -2275,8 +2271,6 @@ class _DashboardContentState extends State<DashboardContent> {
                                       DashboardContent.backgrounds[safeIndex],
                                   savings: 'रु. $ownSavings',
                                   loan: 'रु. ${loanTotals[widget.uid] ?? 0}',
-                                  disciplinePoints:
-                                      disciplinePointsByUid[widget.uid] ?? 0,
                                   large: true,
                                   onSavingsTap: () => Navigator.push(
                                     context,
@@ -2559,8 +2553,6 @@ class _DashboardContentState extends State<DashboardContent> {
                                     savings:
                                         'रु. ${savingsTotals[otherUid] ?? 0}',
                                     loan: 'रु. ${loanTotals[otherUid] ?? 0}',
-                                    disciplinePoints:
-                                        disciplinePointsByUid[otherUid] ?? 0,
                                     large: false,
                                     onSavingsTap: otherUid.isEmpty
                                         ? null
@@ -2663,7 +2655,6 @@ class _DashboardAtmCard extends StatelessWidget {
   final bool large;
   final bool redacted;
   final String? photoUrl;
-  final int disciplinePoints;
   final VoidCallback? onSavingsTap;
 
   const _DashboardAtmCard({
@@ -2675,7 +2666,6 @@ class _DashboardAtmCard extends StatelessWidget {
     required this.large,
     this.redacted = false,
     this.photoUrl,
-    this.disciplinePoints = 0,
     this.onSavingsTap,
   });
 
@@ -2750,51 +2740,6 @@ class _DashboardAtmCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (!redacted) ...[
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.28),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: disciplinePoints > 0
-                            ? const Color(0xFF8EF0A7)
-                            : disciplinePoints < 0
-                                ? const Color(0xFFFF8A80)
-                                : Colors.white54,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.emoji_events_outlined,
-                          size: large ? 16 : 14,
-                          color: disciplinePoints > 0
-                              ? const Color(0xFF8EF0A7)
-                              : disciplinePoints < 0
-                                  ? const Color(0xFFFF8A80)
-                                  : Colors.white,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          'अनुशासन अंक ${disciplinePoints > 0 ? '+' : ''}$disciplinePoints',
-                          style: TextStyle(
-                            color: disciplinePoints > 0
-                                ? const Color(0xFF8EF0A7)
-                                : disciplinePoints < 0
-                                    ? const Color(0xFFFF8A80)
-                                    : Colors.white,
-                            fontSize: large ? 10 : 8,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                ],
                 const Icon(
                   Icons.credit_card,
                   color: Color(0xFFFFD166),

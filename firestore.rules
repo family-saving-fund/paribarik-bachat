@@ -392,14 +392,6 @@ match /member/{uid} {
     && request.resource.data.penaltyResumeMode == 'fixed_period'
     && request.resource.data.deactivationAutoReactivatedAt == request.time;
 
-  // Admin: स्वीकृत भुक्तानीबाट अनुशासन अंकको मौज्दात मात्र अद्यावधिक गर्ने
-  allow update: if isAdmin()
-    && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-      'disciplinePoints', 'disciplinePointsUpdatedAt'
-    ])
-    && request.resource.data.disciplinePoints is int
-    && request.resource.data.disciplinePointsUpdatedAt == request.time;
-
   // सदस्य विवरण नयाँ बनाउन वा हटाउन नपाउने
   allow create, delete: if false;
 }
@@ -1043,7 +1035,8 @@ match /member/{uid} {
     }
 
     match /bank_interest_config/{configId} {
-      allow read, create, update: if isAdmin();
+      allow read: if signedIn();
+      allow create, update: if isAdmin();
       allow delete: if false;
     }
 
@@ -1070,31 +1063,6 @@ match /member/{uid} {
     match /member_report_history/{reportId} {
       allow read, create: if isAdmin();
       allow update, delete: if false;
-    }
-
-    // अनुशासन अंकको immutable इतिहास
-    match /discipline_point_history/{entryId} {
-      allow read: if isAdmin()
-        || (signedIn() && resource.data.memberUid == request.auth.uid);
-      allow create: if isAdmin()
-        && request.resource.data.memberUid is string
-        && request.resource.data.pointsDelta is int
-        && request.resource.data.balanceAfter is int
-        && request.resource.data.createdAt == request.time;
-      allow update, delete: if false;
-    }
-
-    // प्रत्येक सदस्य र महिनाको आंशिक भुक्तानी गणना
-    match /discipline_point_months/{monthRecordId} {
-      allow read, create, update: if isAdmin();
-      allow delete: if false;
-    }
-
-    // प्रत्येक सदस्य र नेपाली महिनाको दान कुल तथा दिइसकेको अंक
-    // स्वीकृत दानको transaction बाट मात्र Admin ले अद्यावधिक गर्छ।
-    match /discipline_donation_months/{monthRecordId} {
-      allow read, create, update: if isAdmin();
-      allow delete: if false;
     }
   }
 }
