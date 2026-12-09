@@ -48,7 +48,7 @@ class PaymentService {
       throw ArgumentError('सदस्यको नाम आवश्यक छ।');
     }
 
-    const allowedTypes = {'full', 'partial', 'donation'};
+    const allowedTypes = {'full', 'partial', 'donation', 'additional'};
 
     if (!allowedTypes.contains(paymentType)) {
       throw ArgumentError('भुक्तानीको प्रकार मिलेन।');
@@ -62,7 +62,9 @@ class PaymentService {
       throw ArgumentError('BS र AD मिति आवश्यक छन्।');
     }
 
-    if (paymentType != 'donation' && monthKeys.isEmpty) {
+    if (paymentType != 'donation' &&
+        paymentType != 'additional' &&
+        monthKeys.isEmpty) {
       throw ArgumentError('भुक्तानीको महिना छान्नुहोस्।');
     }
 
@@ -506,6 +508,99 @@ class PaymentService {
       }
 
       // ४. मासिक भुक्तानीको प्रकार जाँच्ने।
+      if (paymentType == 'additional') {
+        final additionalLedgerEvents = [
+          {
+            'eventId': 'payment_approved_$paymentId',
+            'memberUid': memberUid,
+            'memberName': payment['memberName']?.toString() ?? '',
+            'transactionType': 'additional_contribution',
+            'amount': approvedAmount,
+            'bsDate': payment['bsDate']?.toString() ?? '',
+            'description': payment['note']?.toString().trim().isNotEmpty == true
+                ? payment['note'].toString()
+                : 'अतिरिक्त भुक्तानी',
+            'sourceCollection': 'payments',
+            'sourceDocumentId': paymentId,
+            'recordedByUid': adminUid,
+            'recordedByName': adminName,
+            'status': 'approved',
+            'metadata': {'personalSavingsAmount': approvedAmount},
+          },
+        ];
+
+        final additionalLedgerRefs =
+            await _ledgerService.prepareManyInTransaction(
+          transaction: transaction,
+          events: additionalLedgerEvents,
+        );
+
+        final additionalAuditRef =
+            await _auditService.prepareRecordInTransaction(
+          transaction: transaction,
+          eventId: 'payment_approved_$paymentId',
+        );
+
+        _ledgerService.writePreparedManyInTransaction(
+          transaction: transaction,
+          refs: additionalLedgerRefs,
+          events: additionalLedgerEvents,
+        );
+
+        _auditService.writePreparedRecordInTransaction(
+          transaction: transaction,
+          auditRef: additionalAuditRef,
+          data: {
+            'adminUid': adminUid,
+            'adminName': adminName,
+            'action': 'payment_approved',
+            'targetCollection': 'payments',
+            'targetDocumentId': paymentId,
+            'description': 'Admin ले अतिरिक्त भुक्तानी स्वीकृत गर्नुभयो।',
+            'memberUid': memberUid,
+            'memberName': payment['memberName']?.toString() ?? '',
+            'amount': approvedAmount,
+            'oldValues': {'status': 'pending'},
+            'newValues': {
+              'status': 'approved',
+              'approvedAmount': approvedAmount,
+            },
+          },
+        );
+
+        transaction.update(paymentRef, {
+          'submittedAmount': originalAmount,
+          'approvedAmount': approvedAmount,
+          'status': 'approved',
+          'reviewedAt': FieldValue.serverTimestamp(),
+          'reviewedBy': adminUid,
+          'adminNote': adminNote.trim(),
+        });
+
+        final additionalSavingsRef =
+            _fundTransactions.doc('${paymentId}_additional_savings');
+
+        transaction.set(additionalSavingsRef, {
+          'paymentId': paymentId,
+          'memberUid': memberUid,
+          'memberName': payment['memberName']?.toString() ?? '',
+          'fundType': 'savings',
+          'category': 'additional_contribution',
+          'amount': approvedAmount,
+          'status': 'approved',
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+
+        _releaseLockIfOwned(
+          transaction: transaction,
+          lockSnapshot: lockSnapshot,
+          lockRef: lockRef,
+          paymentId: paymentId,
+        );
+
+        return;
+      }
+
       if (paymentType != 'full' && paymentType != 'partial') {
         throw StateError('भुक्तानीको प्रकार पहिचान भएन।');
       }

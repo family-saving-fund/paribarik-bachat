@@ -2009,6 +2009,20 @@ class _DashboardContentState extends State<DashboardContent> {
       total += (data['paidAmount'] as num?)?.toInt() ?? 0;
     }
 
+    final additionalSnapshot = await FirebaseFirestore.instance
+        .collection('fund_transactions')
+        .where('memberUid', isEqualTo: memberUid)
+        .where('fundType', isEqualTo: 'savings')
+        .where('category', isEqualTo: 'additional_contribution')
+        .where('status', isEqualTo: 'approved')
+        .get();
+
+    for (final doc in additionalSnapshot.docs) {
+      final data = doc.data();
+      if (data['isTest'] == true) continue;
+      total += (data['amount'] as num?)?.toInt() ?? 0;
+    }
+
     return total;
   }
 
@@ -2106,6 +2120,7 @@ class _DashboardContentState extends State<DashboardContent> {
                 int insurancePenaltyTotal = 0;
                 int totalExpenses = 0;
                 int insuranceExpenses = 0;
+                int ownAdditionalSavings = 0;
 
                 for (final doc in fundSnapshot.data!.docs) {
                   final data = doc.data();
@@ -2114,6 +2129,11 @@ class _DashboardContentState extends State<DashboardContent> {
 
                   if (data['fundType'] == 'savings') {
                     savingsPenaltyTotal += amount;
+                    if (data['category'] == 'additional_contribution' &&
+                        data['status'] == 'approved' &&
+                        data['memberUid']?.toString() == widget.uid) {
+                      ownAdditionalSavings += amount;
+                    }
                   } else if (data['fundType'] == 'insurance') {
                     insurancePenaltyTotal += amount;
                   } else if (data['fundType'] == 'expense' &&
@@ -2269,7 +2289,8 @@ class _DashboardContentState extends State<DashboardContent> {
                                   photoUrl: profileImageUrlByUid[widget.uid],
                                   background:
                                       DashboardContent.backgrounds[safeIndex],
-                                  savings: 'रु. $ownSavings',
+                                  savings:
+                                      'रु. ${ownSavings + ownAdditionalSavings}',
                                   loan: 'रु. ${loanTotals[widget.uid] ?? 0}',
                                   large: true,
                                   onSavingsTap: () => Navigator.push(
@@ -2372,7 +2393,8 @@ class _DashboardContentState extends State<DashboardContent> {
                                     Expanded(
                                       child: SummaryCard(
                                         title: 'कुल बचत',
-                                        amount: 'रु. $ownSavings',
+                                        amount:
+                                            'रु. ${ownSavings + ownAdditionalSavings}',
                                         icon: Icons.savings,
                                         color: const Color(0xFF167D46),
                                         onTap: () => Navigator.push(
@@ -2672,7 +2694,7 @@ class _DashboardAtmCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: large ? 155 : 120,
+      height: large ? 175 : 120,
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
@@ -4182,7 +4204,9 @@ class _PaymentFormPageState extends State<PaymentFormPage> {
 
   Future<void> _submitPayment() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_paymentType != 'donation' && _selectedMonths.isEmpty) {
+    if (_paymentType != 'donation' &&
+        _paymentType != 'additional' &&
+        _selectedMonths.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('कृपया भुक्तानीका लागि कम्तीमा एउटा महिना छान्नुहोस्।'),
@@ -4343,7 +4367,7 @@ class _PaymentFormPageState extends State<PaymentFormPage> {
         amount: amount,
         bsDate: bsDate,
         adDate: adDate,
-        monthKeys: _paymentType == 'donation'
+        monthKeys: (_paymentType == 'donation' || _paymentType == 'additional')
             ? []
             : List<String>.from(_selectedMonths),
         note: _noteController.text.trim(),
@@ -4404,6 +4428,10 @@ class _PaymentFormPageState extends State<PaymentFormPage> {
                   value: 'donation',
                   child: Text('चन्दा / दान'),
                 ),
+                DropdownMenuItem(
+                  value: 'additional',
+                  child: Text('अतिरिक्त भुक्तानी'),
+                ),
               ],
               onChanged: (value) {
                 if (value == null) return;
@@ -4414,7 +4442,8 @@ class _PaymentFormPageState extends State<PaymentFormPage> {
                   _selectedMonthCount = 0;
                   _amountController.clear();
 
-                  if (_paymentType == 'donation') {
+                  if (_paymentType == 'donation' ||
+                      _paymentType == 'additional') {
                     _monthController.clear();
                   }
                 });
@@ -8349,7 +8378,13 @@ class _PaymentApprovalPageState extends State<PaymentApprovalPage> {
                         ),
                         subtitle: Text(
                           'रकम: रु. $amount\n'
-                          'भुक्तानी प्रकार: ${data['paymentType'] ?? '-'}\n'
+                          'भुक्तानी प्रकार: ${switch (data['paymentType']?.toString()) {
+                            'full' => 'पूर्ण मासिक भुक्तानी',
+                            'partial' => 'आंशिक भुक्तानी',
+                            'donation' => 'चन्दा / दान',
+                            'additional' => 'अतिरिक्त भुक्तानी',
+                            _ => data['paymentType']?.toString() ?? '-',
+                          }}\n'
                           'BS मिति: ${toNepaliDigits(data['bsDate']?.toString() ?? '-')}\n'
                           'AD मिति: ${data['adDate'] ?? '-'}',
                         ),
@@ -8380,8 +8415,7 @@ class _PaymentApprovalPageState extends State<PaymentApprovalPage> {
                             child: ElevatedButton(
                               onPressed: isBusy
                                   ? null
-                                  : () => _approve(
-                                      doc.id, amount, adminUid),
+                                  : () => _approve(doc.id, amount, adminUid),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Colors.green,
                                 foregroundColor: Colors.white,
@@ -8394,9 +8428,8 @@ class _PaymentApprovalPageState extends State<PaymentApprovalPage> {
                           ),
                           const SizedBox(width: 8),
                           OutlinedButton(
-                            onPressed: isBusy
-                                ? null
-                                : () => _reject(doc.id, adminUid),
+                            onPressed:
+                                isBusy ? null : () => _reject(doc.id, adminUid),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: Colors.red,
                               disabledForegroundColor: Colors.grey,
@@ -10132,7 +10165,12 @@ class _MemberTransactionHistoryPageState
     if (collection == 'monthly_savings') return 'मासिक बचत / बीमा';
     if (collection == 'loans') return 'ऋण आवेदन';
     if (collection == 'loan_installments') return 'ऋण किस्ता';
-    if (collection == 'fund_transactions') return 'कोष कारोबार';
+    if (collection == 'fund_transactions') {
+      if (row['category'] == 'additional_contribution') {
+        return 'अतिरिक्त भुक्तानी';
+      }
+      return 'कोष कारोबार';
+    }
     if (collection == 'late_payment_notices') return 'ढिलाइ सूचना';
     if (collection == 'penalty_waivers') return 'जरिमाना छुट';
     return 'कारोबार';

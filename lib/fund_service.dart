@@ -157,6 +157,21 @@ class FundService {
       donationSavings += _toInt(data['amount']);
     }
 
+    // अतिरिक्त भुक्तानीबाट संस्थाको बचतमा आएको रकम
+    final additionalSnapshot = await _db
+        .collection('fund_transactions')
+        .where('fundType', isEqualTo: 'savings')
+        .where('category', isEqualTo: 'additional_contribution')
+        .where('status', isEqualTo: 'approved')
+        .get();
+
+    int additionalSavings = 0;
+    for (final doc in additionalSnapshot.docs) {
+      final data = doc.data();
+      if (data['isTest'] == true) continue;
+      additionalSavings += _toInt(data['amount']);
+    }
+
     // ३. Admin बाट प्रविष्ट गरिएको अन्य आम्दानी (बचत कोष)
     final otherIncomeSnapshot = await _db
         .collection('fund_transactions')
@@ -239,6 +254,7 @@ class FundService {
     return memberSavings +
         bankInterestSavings.round() +
         donationSavings +
+        additionalSavings +
         otherIncomeSavings +
         approvedInstallmentSavings -
         totalExpenses;
